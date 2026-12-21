@@ -31,6 +31,8 @@ pub enum Action {
     Apply(picker::Entry),
     Player(music::Control),
     Connection,
+    Layout(usize),
+    TrayIcon(usize),
     Menu(u8),
     Settings(&'static str),
     Toggle(bool, bool),
@@ -43,7 +45,7 @@ pub enum Action {
     Seek,
     Brightness,
     Saver(bool),
-    Center(control_center::Page),
+    Hardware(control::Command),
     Device(String),
     Page(i32),
 }
@@ -91,7 +93,13 @@ pub fn stop() {
 pub fn is_panel(i: Item) -> bool {
     matches!(
         i,
-        Item::Menu | Item::Network | Item::Sound | Item::Battery | Item::Music
+        Item::Tray
+            | Item::Menu
+            | Item::Keyboard
+            | Item::Network
+            | Item::Sound
+            | Item::Battery
+            | Item::Music
     )
 }
 pub fn opened(i: Item) {
@@ -104,6 +112,7 @@ pub fn opened(i: Item) {
         m.drag = None;
         m.hits.clear();
         match i {
+            Item::Tray => tray::refresh(),
             Item::Network => m.wireless(Wireless::Refresh),
             Item::Battery => {
                 m.power_layout = m.power_state;
@@ -330,7 +339,7 @@ pub unsafe fn mouse(h: HWND, msg: u32, l: LPARAM) {
         }
         return;
     }
-    if msg != WM_LBUTTONUP {
+    if !matches!(msg, WM_LBUTTONUP | WM_RBUTTONUP) {
         return;
     }
     let Some((_, a)) = hit else { return };
@@ -374,19 +383,29 @@ pub unsafe fn mouse(h: HWND, msg: u32, l: LPARAM) {
                 }
             }
         }),
-        Action::Center(page) => {
+        Action::Hardware(command) => {
             hide_popup(false);
-            control_center::open(page);
+            MODEL.with_borrow(|m| m.send_power(power::Command::Hardware(command)));
             return;
         }
-        Action::Saver(on) => {
-            hide_popup(false);
-            saver::set(on);
-            return;
-        }
+        Action::Saver(on) => saver::set(on),
         Action::Connection => {
             hide_popup(false);
             shell("ms-settings:network-status");
+            return;
+        }
+        Action::TrayIcon(index) => {
+            let context = msg == WM_RBUTTONUP;
+            if context {
+                tray::begin_menu(h, l);
+            } else {
+                hide_popup(false);
+            }
+            tray::invoke(index, context);
+            return;
+        }
+        Action::Layout(index) => {
+            keyboard::choose(index);
             return;
         }
         Action::Menu(cmd) => {

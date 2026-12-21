@@ -89,6 +89,9 @@ pub(super) fn decode(
     side: i32,
 ) -> Result<Option<Logo>> {
     let decoder = BitmapDecoder::CreateAsync(stream)?.join()?;
+    pixels(decoder, side)
+}
+pub(super) fn pixels(decoder: BitmapDecoder, side: i32) -> Result<Option<Logo>> {
     let transform = BitmapTransform::new()?;
     transform.SetScaledWidth(side as u32)?;
     transform.SetScaledHeight(side as u32)?;

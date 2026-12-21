@@ -114,6 +114,13 @@ fn label(i: Item, s: Sample, t: SYSTEMTIME, c: &Config) -> String {
         Cpu => format!("CPU {}", percent(s.cpu)),
         Gpu => format!("GPU {}", percent(s.gpu)),
         Ram => format!("RAM {}", percent(s.ram)),
+        Tray => if matches!(popup(), Some((_, Item::Tray))) {
+            "\u{e70e}"
+        } else {
+            "\u{e70d}"
+        }
+        .into(),
+        Keyboard => keyboard::indicator(),
         Clock => clock_text(c, t),
         Menu => "\u{e712}".into(),
         Network => quick::MODEL.with_borrow(|m| quick::wifi(&m.net).into()),
@@ -338,7 +345,7 @@ impl Canvas {
             .map(|&i| (i, false))
             .chain(c.right.iter().rev().map(|&i| (i, true)))
         {
-            let icon = matches!(i, Menu | Network | Sound | Bell);
+            let icon = matches!(i, Menu | Tray | Network | Sound | Bell);
             let power = quick::MODEL.with_borrow(|m| m.battery);
             if i == Battery && power.is_none() {
                 continue;
@@ -409,7 +416,7 @@ impl Canvas {
             }
             let color = if hover == Some(i) {
                 c.accent
-            } else if icon || i == Clock {
+            } else if icon || matches!(i, Clock | Keyboard) {
                 0xf6f3f2
             } else {
                 c.foreground
@@ -1297,4 +1304,94 @@ fn clock_formats() {
     assert_eq!(clock_text(&c, t), "вс 2026-05-03");
     assert_ne!(load_color(59), load_color(60));
     assert_ne!(load_color(84), load_color(85));
+}
+
+#[test]
+#[ignore = "Opens both status flyouts on a running Windbar with the local profile"]
+fn live_status_flyouts() {
+    unsafe {
+        SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let bar = FindWindowW(w!("Windbar.Native"), w!("Windbar"));
+        assert!(!bar.is_null());
+        let details = || FindWindowW(w!("Windbar.Native"), w!("Windbar Details"));
+        assert!(details().is_null());
+        let mut r = RECT::default();
+        GetWindowRect(bar, &mut r);
+        let dpi = GetDpiForWindow(bar);
+        let c = config::load().unwrap();
+        keyboard::open(GetForegroundWindow());
+        quick::MODEL.with_borrow_mut(|m| m.battery = network::battery());
+        let dc = GetDC(bar);
+        let canvas = Canvas::new(dc, dpi, c.font_size);
+        let hits = canvas.bar(rect(0, 0, r.right - r.left, 0), &c, sample(), None);
+        drop(canvas);
+        ReleaseDC(bar, dc);
+        let press = |item| {
+            let (_, hit) = hits.iter().find(|(i, _)| *i == item).unwrap();
+            PostMessageW(
+                bar,
+                WM_LBUTTONUP,
+                0,
+                ((hit.left + hit.right) / 2 + 65536) as isize,
+            );
+            std::thread::sleep(Duration::from_millis(600));
+        };
+        press(Keyboard);
+        let mut layout = RECT::default();
+        GetWindowRect(details(), &mut layout);
+        press(Keyboard);
+        assert!(details().is_null());
+        assert_eq!(layout.right - layout.left, px(368, dpi));
+        assert_eq!(layout.bottom - layout.top, px(keyboard::height(), dpi));
+        press(Tray);
+        let mut flyout = RECT::default();
+        let h = FindWindowW(w!("TopLevelWindowForOverflowXamlIsland"), null());
+        assert_eq!(IsWindowVisible(h), 0);
+        GetWindowRect(details(), &mut flyout);
+        if std::env::var_os("WINDBAR_TEST_TRAY_MENU").is_some() {
+            use windows::Win32::System::WinRT::*;
+            RoInitialize(RO_INIT_MULTITHREADED).ok().unwrap();
+            let index =
+                tray::security_icon().expect("Windows Security must be in the overflow area");
+            RoUninitialize();
+            let x = px(28 + 40 * (index % 5), dpi);
+            let y = px(28 + 40 * (index / 5), dpi);
+            let panel = details();
+            assert_eq!(IsWindowVisible(FindWindowW(w!("#32768"), null())), 0);
+            PostMessageW(panel, WM_RBUTTONUP, 0, (x + (y << 16)) as isize);
+            std::thread::sleep(Duration::from_millis(1000));
+            let menu = FindWindowW(w!("#32768"), null());
+            let visible = IsWindowVisible(menu);
+            let mut bounds = RECT::default();
+            GetWindowRect(menu, &mut bounds);
+            println!(
+                "menu at {},{} tray at {},{}",
+                bounds.left, bounds.top, flyout.left, flyout.top
+            );
+            if visible != 0 {
+                let mut info = GUITHREADINFO {
+                    cbSize: size_of::<GUITHREADINFO>() as u32,
+                    ..Default::default()
+                };
+                GetGUIThreadInfo(0, &mut info);
+                println!("menu owner {:?} flags {}", info.hwndMenuOwner, info.flags);
+                if !info.hwndMenuOwner.is_null()
+                    && GetWindowThreadProcessId(menu, null_mut())
+                        == GetWindowThreadProcessId(info.hwndMenuOwner, null_mut())
+                {
+                    PostMessageW(info.hwndMenuOwner, WM_CANCELMODE, 0, 0);
+                }
+            }
+            assert_ne!(visible, 0);
+            assert_eq!(details(), panel);
+            std::thread::sleep(Duration::from_millis(500));
+            assert_eq!(IsWindowVisible(menu), 0);
+            assert_eq!(details(), panel);
+        }
+        assert_eq!(flyout.right - flyout.left, px(tray::WIDTH, dpi));
+        press(Tray);
+        assert!(details().is_null());
+        assert_eq!(IsWindowVisible(h), 0);
+        assert_eq!(flyout.top, r.bottom + px(6, dpi));
+    }
 }

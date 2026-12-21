@@ -57,6 +57,11 @@ macro_rules! messages {
     };
 }
 messages! {
+    tray_unavailable => "No hidden icons available", "Нет доступных значков";
+    tray => "Hidden icons", "Скрытые значки";
+    space_key => "Space", "Пробел";
+    layout => "Keyboard layout", "Раскладка клавиатуры";
+    keyboard_settings => "More keyboard settings", "Дополнительные настройки клавиатуры";
     focus => "Focus", "Фокус";
     timer => "Timer", "Таймер";
     stop => "Stop", "Остановить";
@@ -75,6 +80,7 @@ messages! {
     your_desktop_is_empty => "Your desktop is empty", "Рабочий стол пуст";
     no_results_found => "No results found", "Ничего не найдено";
     launcher_keys => "← ↑ ↓ →   Select       Enter   Open       Esc   Close", "← ↑ ↓ →   Выбрать       Enter   Открыть       Esc   Закрыть";
+    controller_failed => "Could not complete the hardware command. Check the vendor utility.", "Не удалось выполнить команду. Проверьте утилиту производителя.";
     open_failed => "Windows could not open this page.", "Windows не удалось открыть выбранный раздел.";
     windbar_settings => "Windbar settings", "Настройки Windbar";
     registration_failed => "Could not register the bar with Explorer.", "Не удалось зарегистрировать панель в Explorer.";
@@ -129,6 +135,7 @@ messages! {
     charging => "Charging", "Заряжается";
     plugged_in => "Plugged in", "От сети";
     on_battery => "On battery", "От батареи";
+    saver_failed => "Couldn’t switch · Retry", "Сбой · Повторить";
     energy_saver => "Energy saver", "Энергосбережение";
     no_battery_detected => "No battery detected", "Батарея не обнаружена";
     screen_brightness_try_again => "Screen brightness  ·  Try again", "Яркость экрана  ·  Повторите попытку";

@@ -9,6 +9,8 @@ pub enum Item {
     Gpu,
     Ram,
     Clock,
+    Tray,
+    Keyboard,
     Network,
     Sound,
     Battery,
@@ -37,6 +39,8 @@ pub enum Time {
 #[derive(Deserialize, Clone, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
+    #[serde(default)]
+    widgets_v2: bool,
     #[serde(default)]
     pub language: crate::i18n::Language,
     #[serde(default = "music_default")]
@@ -114,7 +118,7 @@ pub fn load() -> Result<Config, String> {
     }
 }
 pub fn parse(s: &str) -> Result<Config, String> {
-    let c: Config = toml::from_str(s).map_err(|e| e.to_string())?;
+    let mut c: Config = toml::from_str(s).map_err(|e| e.to_string())?;
     if !(24..=100).contains(&c.height)
         || !(10..=c.height.min(32) - 6).contains(&c.font_size)
         || !(4..=64).contains(&c.gap)
@@ -145,6 +149,16 @@ pub fn parse(s: &str) -> Result<Config, String> {
     if items.is_empty() {
         return Err(crate::i18n::the_bar_is_empty().into());
     }
+    // Existing profiles predate these widgets. Saved profiles can hide both.
+    if !items.contains(&Item::Tray) && !items.contains(&Item::Keyboard) && !c.widgets_v2 {
+        let at = c
+            .right
+            .iter()
+            .position(|&i| i == Item::Network)
+            .unwrap_or(0);
+        c.right.splice(at..at, [Item::Tray, Item::Keyboard]);
+    }
+    c.widgets_v2 = true;
     Ok(c)
 }
 pub fn px(dip: i32, dpi: u32) -> i32 {
@@ -187,6 +201,7 @@ fn encode(current: &str, c: &Config) -> Result<String, String> {
         }
         doc[key] = v;
     };
+    set("widgets_v2", value(true));
     set("language", value(c.language.code()));
     set("date", value(format!("{:?}", c.date).to_lowercase()));
     set("time", value(format!("{:?}", c.time).to_lowercase()));
@@ -282,4 +297,17 @@ fn language_roundtrip_and_legacy_profile() {
         c.language = lang;
         assert_eq!(parse(&encode(&old, &c).unwrap()).unwrap(), c);
     }
+}
+
+#[test]
+fn legacy_widgets_migrate_once() {
+    let old = DEFAULT
+        .replace("widgets_v2 = true", "")
+        .replace("\"tray\", \"keyboard\", ", "");
+    let mut c = parse(&old).unwrap();
+    assert_eq!(c.right, parse(DEFAULT).unwrap().right);
+    c.right
+        .retain(|i| !matches!(i, Item::Tray | Item::Keyboard));
+    let saved = encode(&old, &c).unwrap();
+    assert_eq!(parse(&saved).unwrap(), c);
 }

@@ -10,7 +10,8 @@ background = "#101116"
 foreground = "#b9c1cf"
 accent = "#bca8fa"
 left = ["menu", "cpu", "gpu", "ram"]
-right = ["clock", "network", "sound", "battery", "bell"]
+widgets_v2 = true
+right = ["clock", "tray", "keyboard", "network", "sound", "battery", "bell"]
 # CPU, GPU, RAM
 load_bars = [false, false, false]
 temperatures = [false, false, false]

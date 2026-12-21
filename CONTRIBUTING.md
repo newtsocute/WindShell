@@ -28,7 +28,7 @@ Exit any running Windbar before replacing its executable. For a first manual che
 ## Implementation rules
 
 - Keep disk, network, sensor and device queries off the window thread. Reuse the existing animation and hover code. For performance changes, include the measurement method and before/after values.
-- Preserve Explorer, desktop files and the user's settings. Make invasive effects opt-in, handle unavailable APIs and restore temporary changes on exit. Keep hardware-specific integrations behind capability checks.
+- Preserve Explorer, desktop files and the user's settings. Make invasive effects opt-in, handle unavailable APIs and restore temporary changes on exit. Keep hardware-specific integrations behind capability checks. See the [Control Engine adapter guide](crates/control-engine/README.md) for controller detection and testing.
 - Explain ownership, lifetimes and cleanup around unsafe Win32 calls. Release handles, callbacks and timers on failure as well as success.
 - Add English and Russian strings to `src/i18n.rs`. Check long labels, keyboard navigation and 100% and 150% scaling. Use `cargo test readme_screenshots -- --ignored` for sample captures in `target/screenshots`.
 - Give new configuration fields backwards-compatible defaults. Test loading an older profile and saving changes without losing unrelated settings.

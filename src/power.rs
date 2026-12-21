@@ -1,37 +1,32 @@
 use super::*;
 use windows::{
     core::{Result, BSTR, PCWSTR},
-    Devices::{Enumeration::DeviceInformation, Lights::LampArray},
     Win32::System::{Com::*, Variant::VARIANT, WinRT::*, Wmi::*},
 };
 
+pub const CONTROL_FAILED: u32 = WM_APP + 17;
 pub const UPDATED: u32 = WM_APP + 11;
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
 pub struct State {
     pub brightness: Option<u8>,
-    pub lighting: bool,
-    pub center: bool,
+    pub controls: control::Capabilities,
     pub failed: bool,
 }
 impl State {
     pub fn height(self) -> i32 {
-        276 + 44 * i32::from(self.lighting) + 130 * i32::from(self.center)
+        let c = self.controls;
+        276 + 44 * (i32::from(c.dynamic_lighting) + i32::from(c.keyboard) + i32::from(c.cooling))
+            + 42 * i32::from(!c.profiles.is_empty())
     }
 }
 pub enum Command {
     Refresh,
     Set(u8),
+    Hardware(control::Command),
     Stop,
 }
 static LATEST: Mutex<Option<State>> = Mutex::new(None);
 
-fn lighting() -> Result<bool> {
-    let selector = LampArray::GetDeviceSelector()?;
-    Ok(DeviceInformation::FindAllAsyncAqsFilter(&selector)?
-        .join()?
-        .Size()?
-        > 0)
-}
 unsafe fn connect() -> Result<IWbemServices> {
     connect_namespace(r"ROOT\WMI")
 }
@@ -141,13 +136,20 @@ pub fn start(root: isize) -> (mpsc::Sender<Command>, std::thread::JoinHandle<()>
             return;
         }
         let mut state = State::default();
+        let mut engine = control::Engine::default();
         while let Ok(cmd) = rx.recv() {
             if matches!(cmd, Command::Stop) {
                 break;
             }
             if matches!(cmd, Command::Refresh) {
-                state.center = control_center::installed();
-                state.lighting = lighting().unwrap_or(false);
+                engine = control::Engine::detect();
+                state.controls = engine.capabilities();
+            }
+            if let Command::Hardware(command) = cmd {
+                if engine.execute(command).is_err() {
+                    PostMessageW(root as HWND, CONTROL_FAILED, 0, 0);
+                }
+                continue;
             }
             let svc = connect().ok();
             let requested = match cmd {
@@ -205,11 +207,7 @@ fn live_power() {
                 .unwrap()
                 .is_empty()
         );
-        eprintln!(
-            "screen={level} lighting={:?} center={:?}",
-            lighting(),
-            control_center::installed()
-        );
+        eprintln!("screen={level} engine={:?}", control::Engine::detect());
         drop((device, svc));
         RoUninitialize();
     }

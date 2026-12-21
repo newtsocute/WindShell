@@ -9,13 +9,17 @@ const TEXT: u32 = 0xfaf8f6;
 const SUB: u32 = 0xcfc1b9;
 const W: i32 = 664;
 const H: i32 = 532;
-const ITEMS: [Item; 9] = [Menu, Cpu, Gpu, Ram, Clock, Network, Sound, Battery, Bell];
+const ITEMS: [Item; 11] = [
+    Menu, Cpu, Gpu, Ram, Clock, Tray, Keyboard, Network, Sound, Battery, Bell,
+];
 fn title(i: Item) -> &'static str {
     match i {
         Menu => crate::i18n::menu(),
         Cpu => crate::i18n::processor(),
         Gpu => crate::i18n::graphics_card(),
         Ram => crate::i18n::ram_widget(),
+        Tray => crate::i18n::tray(),
+        Keyboard => crate::i18n::layout(),
         Clock => crate::i18n::date_time(),
         Network => crate::i18n::network_connections(),
         Sound => crate::i18n::sound(),
@@ -829,9 +833,9 @@ unsafe fn draw(cv: &Canvas, e: &mut Editor) {
             .chain(hidden)
             .enumerate()
         {
-            let y = 130 + row as i32 * 37;
-            cv.fill(r(20, y, 624, 34), CARD, p(6));
-            cv.text(r(35, y, 213, 34), title(i), TEXT, false, DT_LEFT);
+            let y = 130 + row as i32 * 30;
+            cv.fill(r(20, y, 624, 28), CARD, p(6));
+            cv.text(r(35, y, 213, 28), title(i), TEXT, false, DT_LEFT);
             let side = if c.left.contains(&i) {
                 0
             } else if c.right.contains(&i) {
@@ -847,7 +851,7 @@ unsafe fn draw(cv: &Canvas, e: &mut Editor) {
             .iter()
             .enumerate()
             {
-                let b = r(259 + k as i32 * 90, y + 3, 85, 28);
+                let b = r(259 + k as i32 * 90, y + 2, 85, 24);
                 if k == 2 && side != 2 && c.left.len() + c.right.len() == 1 {
                     cv.text(b, name, SUB, false, DT_CENTER);
                 } else {
@@ -857,10 +861,10 @@ unsafe fn draw(cv: &Canvas, e: &mut Editor) {
             if side != 2 {
                 let items = if side == 0 { &c.left } else { &c.right };
                 if items.first() != Some(&i) {
-                    button(r(563, y + 3, 31, 28), "\u{e70e}", Move(i, -1), false, true)
+                    button(r(563, y + 2, 31, 24), "\u{e70e}", Move(i, -1), false, true)
                 }
                 if items.last() != Some(&i) {
-                    button(r(601, y + 3, 31, 28), "\u{e70d}", Move(i, 1), false, true)
+                    button(r(601, y + 2, 31, 24), "\u{e70d}", Move(i, 1), false, true)
                 }
             }
         }

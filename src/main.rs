@@ -2,7 +2,7 @@
 mod audio;
 mod calendar;
 mod config;
-mod control_center;
+use windshell_control_engine as control;
 mod i18n;
 mod motion;
 mod network;
@@ -13,12 +13,14 @@ mod saver;
 use motion::{frame_clock, hide_popup, slide_position, slide_widget};
 mod desktop;
 mod display;
+mod keyboard;
 mod metrics;
 mod music;
 mod notifications;
 mod render;
 mod taskbar;
 mod temperature;
+mod tray;
 use config::{px, Config, Item};
 use metrics::Sample;
 use std::{
@@ -213,6 +215,12 @@ unsafe fn close_popup() {
         if render::settings::owns(p.hwnd) {
             render::settings::closed();
         }
+        if p.item == Item::Tray {
+            tray::end_menu(p.hwnd);
+            for b in bars() {
+                InvalidateRect(b.hwnd, null(), 0);
+            }
+        }
         if p.item == Item::Network {
             picker::cancel();
             quick::MODEL.with_borrow_mut(|m| {
@@ -250,6 +258,9 @@ unsafe fn click(b: &Bar, i: Item, r: RECT) {
     if toggle_off {
         return hide_popup(true);
     }
+    if i == Item::Keyboard {
+        keyboard::open(GetForegroundWindow());
+    }
     close_popup();
     match i {
         i if quick::is_panel(i) => quick::opened(i),
@@ -261,6 +272,8 @@ unsafe fn click(b: &Bar, i: Item, r: RECT) {
     GetWindowRect(b.hwnd, &mut rect);
     let width = px(
         match i {
+            Item::Tray => tray::WIDTH,
+            Item::Keyboard => 368,
             Item::Bell => 376,
             Item::Clock => calendar::WIDTH,
             Item::Menu => 254,
@@ -282,6 +295,8 @@ unsafe fn click(b: &Bar, i: Item, r: RECT) {
                         142
                     }
                 }
+                Item::Tray => tray::height(),
+                Item::Keyboard => keyboard::height(),
                 Item::Network => 394,
                 Item::Sound => 466,
                 Item::Menu => 254,
@@ -341,6 +356,9 @@ unsafe fn show_popup(b: &Bar, i: Item, bounds: RECT, settings: bool) {
         closing: false,
         phase: 0.,
     }));
+    if i == Item::Tray {
+        InvalidateRect(b.hwnd, null(), 0);
+    }
     if settings {
         schedule_clock();
     }
@@ -573,12 +591,29 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             WM_HOTKEY if w == desktop::HOTKEY as usize => render::launcher::toggle(),
             desktop::READY => desktop::ready(),
             UPDATE => update(),
+            tray::UPDATED => tray::updated(),
+            saver::UPDATED => {
+                quick::power();
+                if let Some((panel, Item::Battery)) = popup() {
+                    InvalidateRect(panel, null(), 0);
+                }
+            }
             WM_TIMECHANGE => {
                 schedule_clock();
                 update();
             }
             music::UPDATED => music::changed(),
             temperature::UPDATED => temperature::changed(),
+            WM_TIMER if w == keyboard::TIMER => {
+                let c = config();
+                let enabled = |i| c.left.contains(&i) || c.right.contains(&i);
+                let layout = enabled(Item::Keyboard) && keyboard::refresh();
+                if layout {
+                    for b in bars() {
+                        InvalidateRect(b.hwnd, null(), 0);
+                    }
+                }
+            }
             WM_TIMER if w == CLOCK_TIMER => {
                 schedule_clock();
                 update();
@@ -588,6 +623,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             }
             picker::CHANGED => picker::changed(),
             power::UPDATED => power::changed(),
+            power::CONTROL_FAILED => error(i18n::controller_failed()),
             quick::CHANGED => quick::changed(),
             WM_POWERBROADCAST => {
                 quick::power();
@@ -644,6 +680,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                         InvalidateRect(h, null(), 0);
                     }
                 }
+                WM_TIMER if i == Item::Tray && w == tray::MENU_TIMER => tray::watch_menu(h),
                 WM_TIMER | SLIDE_FRAME => {
                     let progress = POP.with_borrow(|p| {
                         let popup = p.as_ref().unwrap();
@@ -685,9 +722,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                         });
                     }
                 }
+                WM_ACTIVATE if i == Item::Tray && w & 65535 == 0 && tray::menu_pending(h) => {}
                 WM_ACTIVATE if w & 65535 == 0 => {
                     PostMessageW(h, WM_CLOSE, 0, 0);
                 }
+                WM_RBUTTONUP if i == Item::Tray && slide_position() == 0 => quick::mouse(h, m, l),
                 WM_LBUTTONUP if motion::slides(i) => {
                     if slide_position() == 0
                         && !POP.with_borrow(|p| p.as_ref().is_some_and(|p| p.pace.is_some()))
@@ -705,6 +744,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     if quick::is_panel(i) =>
                 {
                     quick::mouse(h, m, l)
+                }
+                WM_KEYDOWN if i == Item::Keyboard && w != 27 => keyboard::navigate(h, w),
+                WM_MOUSEWHEEL if i == Item::Keyboard => {
+                    keyboard::navigate(h, if (w >> 16) as i16 > 0 { 38 } else { 40 })
                 }
                 WM_MOUSEWHEEL if i == Item::Sound || (i == Item::Network && quick::in_picker()) => {
                     quick::scroll(h, w)
@@ -847,6 +890,9 @@ fn main() {
         use windows::Win32::System::WinRT::*;
         let initialized = RoInitialize(RO_INIT_SINGLETHREADED).is_ok();
         let _graphics = render::Smoothing::start();
+        if config().left.contains(&Item::Tray) || config().right.contains(&Item::Tray) {
+            tray::refresh();
+        }
         let player = music::start(h as isize);
         let temperatures = temperature::start(h as isize);
         let devices = quick::start(h as isize);
@@ -876,6 +922,8 @@ fn main() {
             })
         };
         apply(c);
+        keyboard::refresh();
+        SetTimer(h, keyboard::TIMER, 250, None);
         desktop::start(h);
         PostMessageW(h, REBUILD, 0, 0);
         let mut msg = MSG::default();

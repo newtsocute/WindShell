@@ -49,7 +49,11 @@ The launcher also opens from the Windbar menu. It refreshes on open and every tw
 - **System meters** show CPU, GPU and memory usage as percentages or color-coded bars. Temperature readings depend on available sensors.
 - **Media controls** follow the active Windows media session. Paused tracks stay visible. The volume slider controls the matched application. Seeking, shuffle, repeat and equalizer access depend on the player. [Check player compatibility](docs/MEDIA_PLAYERS.md).
 - **Notifications** mirror Windows notifications with permission. Opening the panel resets the Windbar badge. Dismissing a notification also removes it from Windows.
-- **Quick controls** let you choose audio devices, connect to Wi-Fi, pair Bluetooth devices and adjust supported laptop displays. Keyboard lighting and fan profiles depend on hardware and vendor software.
+- **Hidden icons** opens a Windbar grid. It uses Explorer’s accessibility tree and cached Windows icons. Images can lag behind live badges. Clicks and context menus depend on Explorer support.
+- **Energy saver** uses an internal Windows interface and checks the resulting state. Unsupported builds may reject the request. The switch leaves automatic thresholds unchanged.
+- **Keyboard layout** shows the active app’s input language. Click the indicator and select a layout, or use ↑ and ↓ followed by Enter. The Windbar interface language stays unchanged.
+- **Quick controls** let you choose audio devices, connect to Wi-Fi, pair Bluetooth devices and adjust supported laptop displays.
+- **[Control Engine](crates/control-engine/README.md)** detects Windows Dynamic Lighting and MECHREVO Control Center 3 separately. Keyboard backlight and performance presets on MECHREVO open the vendor app and require its English interface. [Help test other controllers](https://github.com/newtsocute/WindShell/issues/15).
 - **Calendar** opens from the clock. Select a focus duration or use the local countdown when Windows Focus is unavailable.
 
 ## Settings

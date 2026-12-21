@@ -119,11 +119,14 @@ fn readme_screenshots() {
             state.items.push(example(name, &path));
         }
         state.filter();
+        keyboard::sample_layouts();
         for dpi in [96, 144] {
             for (name, width, height) in [
                 ("settings", 664, 532),
                 ("calendar", 336, 458),
                 ("network", 348, 394),
+                ("keyboard", 368, keyboard::height()),
+                ("keyboard-ru", 368, keyboard::height()),
                 ("launcher", 1080, 568),
             ] {
                 let r = rect(0, 0, px(width, dpi), px(height, dpi));
@@ -139,6 +142,16 @@ fn readme_screenshots() {
                         calendar_view::draw(&cv, r, &c)
                     }
                     "network" => quick_view::draw(&cv, r, &c, Network),
+                    "keyboard-ru" => i18n::preview(i18n::Language::Ru, || {
+                        let mut ru = c.clone();
+                        ru.language = i18n::Language::Ru;
+                        CONFIG.replace(Rc::new(ru.clone()));
+                        keyboard::sample_layouts();
+                        quick_view::draw(&cv, r, &ru, Keyboard);
+                        CONFIG.replace(Rc::new(c.clone()));
+                        keyboard::sample_layouts();
+                    }),
+                    "keyboard" => quick_view::draw(&cv, r, &c, Keyboard),
                     _ => {
                         let h = px(c.height, dpi);
                         cv.bar(rect(0, 0, r.right, h), &c, sample(), None);

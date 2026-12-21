@@ -71,6 +71,130 @@ impl Panel<'_> {
         }
         m.hits.push((r, action));
     }
+    unsafe fn tray(&self, m: &mut Model) {
+        tray::ICONS.with_borrow(|icons| {
+            if icons.is_empty() {
+                self.small.text(
+                    self.r(6, 8, 204, 40),
+                    i18n::tray_unavailable(),
+                    SOFT,
+                    false,
+                    DT_CENTER,
+                );
+                return;
+            }
+            for (index, item) in icons.iter().enumerate() {
+                let action = TrayIcon(index);
+                let x = 8 + (index % 5) as i32 * 40;
+                let y = 8 + (index / 5) as i32 * 40;
+                let area = self.r(x + 1, y + 1, 38, 38);
+                let hot = m.hover.as_ref() == Some(&action);
+                let bg = if hot { HOT } else { self.c.background };
+                if hot {
+                    self.cv.fill(area, bg, px(7, self.cv.dpi));
+                }
+                if let Some(data) = &item.image {
+                    let r = self.r(x + 11, y + 11, 18, 18);
+                    self.cv.square_image(
+                        data,
+                        r.left,
+                        r.top,
+                        px(18, self.cv.dpi),
+                        bg,
+                        notifications::SIDE,
+                    );
+                } else {
+                    if item.name.trim().is_empty() {
+                        self.icon(area, "\u{e71d}", SOFT);
+                    } else {
+                        let label = item.name.chars().take(2).collect::<String>();
+                        self.small
+                            .text(area, &label, self.c.accent, false, DT_CENTER);
+                    }
+                }
+                m.hits.push((area, action));
+            }
+        })
+    }
+    unsafe fn keyboard(&self, m: &mut Model) {
+        self.title.text(
+            self.r(17, 5, 235, 40),
+            i18n::layout(),
+            WHITE,
+            false,
+            DT_LEFT | DT_END_ELLIPSIS,
+        );
+        let radius = px(4, self.cv.dpi);
+        self.cv.fill(self.r(256, 14, 22, 22), CARD, radius);
+        for x in [261, 268] {
+            for y in [19, 26] {
+                self.cv.fill(self.r(x, y, 5, 5), SOFT, 0);
+            }
+        }
+        self.small
+            .text(self.r(278, 14, 14, 22), "+", SOFT, false, DT_CENTER);
+        let space = self.r(292, 14, 60, 22);
+        self.cv.fill(space, CARD, radius);
+        self.small
+            .text(space, i18n::space_key(), SOFT, false, DT_CENTER);
+        keyboard::PICKER.with_borrow(|p| {
+            for (row, (index, item)) in p
+                .items
+                .iter()
+                .enumerate()
+                .skip(p.first)
+                .take(keyboard::LIMIT)
+                .enumerate()
+            {
+                let action = Layout(index);
+                let y = 48 + 56 * row as i32;
+                let area = self.r(6, y, 356, 52);
+                let active = keyboard::current() == item.id;
+                if m.hover.as_ref() == Some(&action) || active {
+                    self.cv.fill(
+                        area,
+                        if m.hover.as_ref() == Some(&action) {
+                            HOT
+                        } else {
+                            CARD
+                        },
+                        px(7, self.cv.dpi),
+                    );
+                }
+                if active {
+                    self.cv
+                        .fill(self.r(6, y + 14, 3, 24), self.c.accent, px(2, self.cv.dpi));
+                }
+                self.small
+                    .text(self.r(13, y, 47, 52), &item.code, WHITE, false, DT_CENTER);
+                self.text(self.r(65, y + 3, 284, 25), &item.name, WHITE);
+                self.small.text(
+                    self.r(65, y + 26, 284, 22),
+                    &item.detail,
+                    SOFT,
+                    false,
+                    DT_LEFT | DT_END_ELLIPSIS,
+                );
+                m.hits.push((area, action));
+            }
+        });
+        let y = keyboard::height() - 46;
+        self.cv.fill(self.r(12, y - 2, 344, 1), CARD, 0);
+        let settings = Settings("ms-settings:typing");
+        let area = self.r(6, y + 2, 356, 38);
+        if m.hover.as_ref() == Some(&settings) {
+            self.cv.fill(area, HOT, px(6, self.cv.dpi));
+        }
+        self.small.text(
+            self.r(17, y, 317, 42),
+            i18n::keyboard_settings(),
+            SOFT,
+            false,
+            DT_LEFT | DT_END_ELLIPSIS,
+        );
+        self.icon(self.r(330, y, 25, 42), "\u{e76c}", SOFT);
+        m.hits.push((area, settings));
+    }
     unsafe fn menu(&self, m: &mut Model) {
         for (id, y, icon, text) in [
             (1, 8, "\u{e9d9}", crate::i18n::task_manager()),
@@ -926,7 +1050,17 @@ impl Panel<'_> {
             self.cv
                 .fill(area, if hot { HOT } else { CARD }, px(7, self.cv.dpi));
             self.icon(self.r(20, 119, 33, 40), "\u{e945}", self.c.accent);
-            self.text(self.r(58, 119, 211, 40), crate::i18n::energy_saver(), WHITE);
+            self.text(
+                self.r(58, 119, 211, 40),
+                if saver::pending() {
+                    "…"
+                } else if saver::failed() {
+                    i18n::saver_failed()
+                } else {
+                    crate::i18n::energy_saver()
+                },
+                WHITE,
+            );
             self.cv.fill(
                 self.r(279, 129, 40, 20),
                 if b.saver { self.c.accent } else { 0x756d68 },
@@ -977,7 +1111,8 @@ impl Panel<'_> {
             );
         }
         let mut y = 226;
-        if m.power_layout.lighting {
+        let controls = m.power_layout.controls;
+        if controls.dynamic_lighting {
             self.row(
                 m,
                 self.r(16, y, 316, 40),
@@ -987,31 +1122,37 @@ impl Panel<'_> {
             );
             y += 44;
         }
-        if m.power_layout.center {
-            use crate::control_center::Page;
+        if controls.keyboard {
             self.row(
                 m,
                 self.r(16, y, 316, 40),
                 "\u{e765}",
                 crate::i18n::keyboard_backlight(),
-                Center(Page::Lighting),
+                Hardware(control::Command::Lighting),
             );
             y += 44;
+        }
+        if controls.cooling {
             self.row(
                 m,
                 self.r(16, y, 316, 40),
                 "\u{e950}",
                 crate::i18n::fan_profile(),
-                Center(Page::Modes),
+                Hardware(control::Command::Modes),
             );
             y += 44;
-            for (index, label, name) in [
-                (0, crate::i18n::office(), "Office Mode"),
-                (1, crate::i18n::balanced(), "Balance Mode"),
-                (2, crate::i18n::turbo(), "Turbo Mode"),
-            ] {
-                let r = self.r(16 + 107 * index, y, 102, 34);
-                let action = Center(Page::Profile(name));
+        }
+        if !controls.profiles.is_empty() {
+            use control::Profile;
+            let width = 322 / controls.profiles.len() as i32;
+            for (index, &profile) in controls.profiles.iter().enumerate() {
+                let label = match profile {
+                    Profile::Office => i18n::office(),
+                    Profile::Balanced => i18n::balanced(),
+                    Profile::Turbo => i18n::turbo(),
+                };
+                let r = self.r(16 + width * index as i32, y, width - 5, 34);
+                let action = Hardware(control::Command::Profile(profile));
                 let hot = m.hover == Some(action.clone());
                 self.cv
                     .fill(r, if hot { HOT } else { CARD }, px(7, self.cv.dpi));
@@ -1046,6 +1187,8 @@ pub(super) unsafe fn draw(cv: &Canvas, r: RECT, c: &Config, i: Item) {
     MODEL.with_borrow_mut(|m| {
         m.hits.clear();
         match i {
+            Item::Tray => panel.tray(m),
+            Item::Keyboard => panel.keyboard(m),
             Item::Menu => panel.menu(m),
             Item::Network => panel.network(m, r),
             Item::Sound => panel.sound(m, r),
@@ -1152,17 +1295,30 @@ fn action_regions_are_separate() {
                 action(90, 240),
                 Some(Settings("ms-settings:powersleep"))
             ));
-            MODEL.with_borrow_mut(|m| m.power_layout.center = true);
+            MODEL.with_borrow_mut(|m| {
+                m.power_layout.controls = control::Capabilities {
+                    keyboard: true,
+                    cooling: true,
+                    profiles: &[
+                        control::Profile::Office,
+                        control::Profile::Balanced,
+                        control::Profile::Turbo,
+                    ],
+                    ..Default::default()
+                }
+            });
             draw(&cv, area, &c, Battery);
             assert!(matches!(
                 action(66, 330),
-                Some(Center(crate::control_center::Page::Profile("Office Mode")))
+                Some(Hardware(control::Command::Profile(
+                    control::Profile::Office
+                )))
             ));
             assert!(matches!(
                 action(270, 330),
-                Some(Center(crate::control_center::Page::Profile("Turbo Mode")))
+                Some(Hardware(control::Command::Profile(control::Profile::Turbo)))
             ));
-            MODEL.with_borrow_mut(|m| m.power_layout.center = false);
+            MODEL.with_borrow_mut(|m| m.power_layout.controls = Default::default());
             let wide = rect(0, 0, px(1300, dpi), px(32, dpi));
             for playing in [true, false] {
                 let mut track = music::Track::default();

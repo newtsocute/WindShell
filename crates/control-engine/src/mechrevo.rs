@@ -1,15 +1,42 @@
 //! Optional Control Center 3 adapter. Never write EC, fan tables or GPU controls.
-use super::*;
+use crate::{Command as Page, Profile};
+use std::{
+    mem::size_of,
+    ptr::{null, null_mut},
+    time::Duration,
+};
 use windows::Win32::{
     System::{Com::*, Variant::VARIANT},
     UI::Accessibility::*,
+};
+#[cfg(test)]
+use windows_sys::Win32::UI::HiDpi::*;
+use windows_sys::Win32::{
+    Foundation::*,
+    UI::{Input::KeyboardAndMouse::*, Shell::ShellExecuteW, WindowsAndMessaging::*},
 };
 use windows_sys::Win32::{
     Storage::Packaging::Appx::*,
     System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
 };
+pub(super) const CAPABILITIES: crate::Capabilities = crate::Capabilities {
+    keyboard: true,
+    cooling: true,
+    dynamic_lighting: false,
+    profiles: &[Profile::Office, Profile::Balanced, Profile::Turbo],
+};
 const FAMILY: &str = "ControlCenter3_wrbgcf7aesyd8";
-pub fn installed() -> bool {
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain([0]).collect()
+}
+
+pub(super) fn available(vendor: &str) -> bool {
+    matches(vendor, installed)
+}
+pub(super) fn matches(vendor: &str, installed: impl FnOnce() -> bool) -> bool {
+    vendor.trim().eq_ignore_ascii_case("MECHREVO") && installed()
+}
+fn installed() -> bool {
     let (mut count, mut size) = (0, 0);
     let code = unsafe {
         GetPackagesByPackageFamily(
@@ -22,13 +49,13 @@ pub fn installed() -> bool {
     };
     code == ERROR_INSUFFICIENT_BUFFER && count > 0
 }
-#[derive(Clone, Copy, PartialEq)]
-pub enum Page {
-    Lighting,
-    Modes,
-    Profile(&'static str),
+fn preset_name(profile: Profile) -> &'static str {
+    match profile {
+        Profile::Office => "Office Mode",
+        Profile::Balanced => "Balance Mode",
+        Profile::Turbo => "Turbo Mode",
+    }
 }
-
 unsafe fn belongs(e: &IUIAutomationElement) -> bool {
     let Ok(pid) = e.CurrentProcessId() else {
         return false;
@@ -196,7 +223,7 @@ unsafe fn navigate(page: Page) -> Option<()> {
             if let Some(nav) = win.id("ModeSelectings_NavViewItem") {
                 if win.text("Office Mode").is_some() {
                     if let Page::Profile(name) = page {
-                        let icon = win.preset(name)?;
+                        let icon = win.preset(preset_name(name))?;
                         win.click(&icon)?;
                     }
                     return Some(());
@@ -239,14 +266,23 @@ unsafe fn navigate(page: Page) -> Option<()> {
     }
     None
 }
-pub unsafe fn open(page: Page) {
-    shell(&format!(r"shell:AppsFolder\{FAMILY}!App"));
-    std::thread::spawn(move || {
-        if CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() {
-            navigate(page);
-            CoUninitialize();
+pub(super) fn open(page: Page) -> bool {
+    let target = wide(&format!(r"shell:AppsFolder\{FAMILY}!App"));
+    unsafe {
+        if ShellExecuteW(
+            null_mut(),
+            windows_sys::core::w!("open"),
+            target.as_ptr(),
+            null(),
+            null(),
+            SW_SHOWNORMAL,
+        ) as usize
+            <= 32
+        {
+            return false;
         }
-    });
+        navigate(page).is_some()
+    }
 }
 #[test]
 #[ignore = "Read-only check with Control Center foreground on Mode Selecting"]

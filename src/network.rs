@@ -63,7 +63,7 @@ pub fn battery() -> Option<Battery> {
         percent: (status.BatteryLifePercent <= 100).then_some(status.BatteryLifePercent),
         plugged: status.ACLineStatus == 1,
         charging: status.BatteryFlag & 8 != 0,
-        saver: status.SystemStatusFlag == 1,
+        saver: crate::saver::status(status.SystemStatusFlag == 1),
         minutes: (status.BatteryLifeTime != u32::MAX).then_some(status.BatteryLifeTime / 60),
     })
 }

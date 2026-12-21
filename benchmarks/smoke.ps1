@@ -100,7 +100,7 @@ try {
  $batteryWidth=0
  if ([BarCheck]::GetSystemPowerStatus($power) -and ($power[1] -band 128) -eq 0) {$batteryWidth=75}
  $width=$barRect.Width-$barRect.X
- $clockX=$width-[int]((175+$batteryWidth)*$scale)
+ $clockX=$width-[int]((250+$batteryWidth)*$scale)
  function Test-WindbarPanel([string]$name,[int]$x,[int[]]$height) {
    [void][BarCheck]::PostMessageW($h,0x202,0,($x+65536))
    Start-Sleep -Milliseconds 420

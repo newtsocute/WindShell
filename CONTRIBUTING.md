@@ -36,6 +36,8 @@ Exit any running Windbar before replacing its executable. For a first manual che
 
 ## Submit a pull request
 
+Merging into `main` requires one independent approval and a successful **WindShell CI** check. Update your branch if it falls behind `main`. New changes dismiss previous approvals, so request another review after pushing fixes.
+
 Keep one logical change per PR. Explain the problem, summarize the fix, link the issue if one exists and list the checks you ran. Include anonymized screenshots for visible changes. Update user-facing documentation alongside behavior changes. Reviewers should check compatibility, recovery on failure and test coverage before merging.
 
 Maintainers should squash related work into one main commit when it should ship together. Each first-parent commit on main gets a build number and, during preview, a public pre-release after checks pass. Leave version changes to the maintainer unless the PR starts a new series. See [release instructions](docs/RELEASING.md).

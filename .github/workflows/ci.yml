@@ -45,3 +45,19 @@ jobs:
       version: ${{ matrix.build.version }}
       number: ${{ matrix.build.number }}
       stable: ${{ inputs.stable == true }}
+
+  required:
+    # Matrix job names include the commit SHA. Keep this check name stable for main.
+    name: WindShell CI
+    needs: [plan, windows]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Require successful planning and Windows builds
+        env:
+          PLAN: ${{ needs.plan.result }}
+          WINDOWS: ${{ needs.windows.result }}
+        run: |
+          echo "Plan=$PLAN Windows=$WINDOWS"
+          [[ "$PLAN" == success && "$WINDOWS" == success ]]
